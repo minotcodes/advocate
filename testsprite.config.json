@@ -1,0 +1,24 @@
+{
+  "project": "advocate-supreme-portfolio",
+  "scenarios": [
+    {
+      "name": "hero-scroll-consistency",
+      "path": "/",
+      "assertions": [
+        "scroll-linked-frame-consistency",
+        "no-scroll-jank"
+      ]
+    },
+    {
+      "name": "mobile-60fps-check",
+      "path": "/",
+      "device": "iPhone 13",
+      "assertions": [
+        "min-fps-60",
+        "no-dropped-frames",
+        "bounded-memory"
+      ]
+    }
+  ],
+  "failOn": ["scroll-heavy", "canvas-lag", "fps-below-60-mobile"]
+}
