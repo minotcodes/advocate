@@ -1,47 +1,48 @@
 # Implementation Plan — Supreme Court Grade Advocate Portfolio
 
 ## Architecture Decisions
-- **Framework**: Next.js 14 App Router with TypeScript for strict typing and predictable component behavior.
-- **Visual System**: Tailwind tokenized around a "Modern Vault" palette (`obsidian`, `marble`, `champagne`) with restrained accent usage.
-- **Typography**: `Playfair Display` for institutional hierarchy and `Geist` for structured modern legibility.
-- **Section Composition**:
-  - `HeroSection`: scroll-mapped sequence-1 canvas in a sticky full-screen scrollytelling container.
-  - `ValueSection`: measured reveal motion and gold micro-accents.
-  - `MethodologySection`: sequence-2 canvas transformation aligned with legal-tech positioning.
-  - `ContactSection`: ceremonial marble pillar loop with controlled gradient readability.
+- **Framework**: Next.js 14 App Router + strict TypeScript for deterministic component behavior.
+- **Design system**: Tailwind tokens enforce the "Modern Vault" palette and typography hierarchy.
+- **Section stack**:
+  - `HeroSection` (sticky scrollytelling canvas for sequence-1)
+  - `ValueSection` (horizontal clip-mask reveals and restrained gold accents)
+  - `MethodologySection` (sticky sequence-2 transformation with legal-tech narrative)
+  - `ContactSection` (ceremonial pillar video + CTA)
 
 ## Scroll Handling Logic
-- Lenis initializes once in `app/page.tsx` and drives smooth, non-intrusive wheel/touch behavior.
-- A single passive scroll listener updates `scrollY`; section-specific progress values are derived and clamped.
-- Hero and methodology animation states are mapped to normalized progress (`0..1`) and passed into dedicated canvas sections.
+- Lenis runs through a single RAF loop (`useLenis`) for non-intrusive smooth scrolling.
+- Section progress is computed by `useSectionProgress` from element geometry and clamped to `0..1`.
+- IntersectionObserver gates updates to active sections, reducing unnecessary work outside viewport.
 
 ## Canvas Sequence Strategy
-- Reusable `ScrollSequenceCanvas` component handles:
-  - frame path resolution (`/sequence-1/0001.jpg`, etc.)
-  - eager loading of priority frames for fast startup
-  - responsive canvas resizing with DPR-aware scaling
-  - deterministic frame drawing without React rerender pressure
-- Drawing is imperative and isolated from layout/typography concerns.
+- `ScrollSequenceCanvas` is reusable for both sequence assets.
+- Features:
+  - zero-padded frame path mapping (`/sequence-X/0001.jpg`)
+  - eager loading for leading frames to avoid first-scroll blank states
+  - DPR-aware canvas scaling and resize invalidation
+  - imperative draw pipeline with frame de-duplication (`lastFrameRef`)
 
 ## Performance Approach
-- Strictly passive scroll listener + RAF-driven Lenis loop.
-- Canvas rendering avoids stateful frame-by-frame React updates.
-- Sequence draw path includes aspect-fit logic to prevent expensive CSS transforms.
-- Motion usage is selective and section bounded (`whileInView`, low-overhead transitions).
+- Passive `scroll` listeners + RAF scheduling.
+- Frame drawing is isolated from React layout updates.
+- Canvas clears and draws a single frame only when computed frame index changes.
+- Motion effects are limited to copy transitions and viewport entry points.
 
 ## Optimization Strategy
-- Keep section hierarchy shallow and compositional.
-- Prefer static text and gradient overlays over runtime style mutations.
-- Use sticky sections for cinematic continuity without DOM inflation.
-- Limit intersection-triggered reveals to meaningful copy blocks only.
+- Keep section composition shallow and sticky to maintain cinematic continuity without DOM bloat.
+- Use gradient overlays and static typography rather than high-frequency style mutation.
+- Clamp all progress math to maintain stable sequence mapping.
 
 ## TestSprite MCP Integration
-- Added `testsprite.config.json` with explicit scenarios:
-  - scroll-linked consistency
-  - mobile 60fps check
-  - dropped-frame/memory constraints
-- Build policy expectations documented via `failOn` markers for heavy scroll, canvas lag, and sub-60 mobile FPS.
+- `testsprite.config.json` includes:
+  - scroll-linked frame consistency assertions
+  - mobile 60fps baseline and dropped-frame checks
+  - memory boundary assertion
+- Build should be considered failing on: heavy scroll, canvas lag, sub-60 mobile fps.
 
 ## Deployment Notes
-- Designed for Vercel deployment defaults with App Router.
-- Assets are expected in `/public/sequence-1`, `/public/sequence-2`, and `/public/pillar-loop.mp4`.
+- Optimized for Vercel default Next.js pipeline.
+- Assets expected at:
+  - `/public/sequence-1/*.jpg`
+  - `/public/sequence-2/*.jpg`
+  - `/public/pillar-loop.mp4`

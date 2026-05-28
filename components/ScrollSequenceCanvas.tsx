@@ -11,6 +11,33 @@ type ScrollSequenceCanvasProps = {
   priorityFrames?: number;
 };
 
+const drawImageCover = (
+  context: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  width: number,
+  height: number
+) => {
+  const imageRatio = image.width / image.height;
+  const canvasRatio = width / height;
+
+  let drawWidth = width;
+  let drawHeight = height;
+  let drawX = 0;
+  let drawY = 0;
+
+  if (imageRatio > canvasRatio) {
+    drawHeight = height;
+    drawWidth = drawHeight * imageRatio;
+    drawX = (width - drawWidth) / 2;
+  } else {
+    drawWidth = width;
+    drawHeight = drawWidth / imageRatio;
+    drawY = (height - drawHeight) / 2;
+  }
+
+  context.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+};
+
 export function ScrollSequenceCanvas({
   folder,
   frameCount,
@@ -20,14 +47,24 @@ export function ScrollSequenceCanvas({
 }: ScrollSequenceCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contextRef = useRef<CanvasRenderingContext2D | null>(null);
+  const lastFrameRef = useRef(-1);
 
   const images = useMemo(() => {
     return Array.from({ length: frameCount }, (_, index) => {
       const image = new Image();
+      image.decoding = 'async';
       image.src = sequenceFramePath(folder, index + 1);
       return image;
     });
   }, [folder, frameCount]);
+
+  useEffect(() => {
+    images.slice(0, priorityFrames).forEach((image) => {
+      if (!image.complete) {
+        image.loading = 'eager';
+      }
+    });
+  }, [images, priorityFrames]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -38,60 +75,23 @@ export function ScrollSequenceCanvas({
 
     contextRef.current = context;
 
-    const onResize = () => {
+    const resize = () => {
       const ratio = window.devicePixelRatio || 1;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       canvas.width = Math.floor(width * ratio);
       canvas.height = Math.floor(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      drawFrame(progress);
+      lastFrameRef.current = -1;
     };
 
-    const drawFrame = (value: number) => {
-      const frame = Math.round(clamp(value, 0, 1) * (frameCount - 1));
-      const image = images[frame];
-      if (!image || !image.complete) return;
-
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      context.clearRect(0, 0, width, height);
-
-      const imageRatio = image.width / image.height;
-      const canvasRatio = width / height;
-      let drawWidth = width;
-      let drawHeight = height;
-      let drawX = 0;
-      let drawY = 0;
-
-      if (imageRatio > canvasRatio) {
-        drawHeight = height;
-        drawWidth = drawHeight * imageRatio;
-        drawX = (width - drawWidth) / 2;
-      } else {
-        drawWidth = width;
-        drawHeight = drawWidth / imageRatio;
-        drawY = (height - drawHeight) / 2;
-      }
-
-      context.drawImage(image, drawX, drawY, drawWidth, drawHeight);
-    };
-
-    window.addEventListener('resize', onResize);
-
-    images.slice(0, priorityFrames).forEach((image) => {
-      if (!image.complete) {
-        image.addEventListener('load', () => drawFrame(progress), { once: true });
-      }
-    });
-
-    onResize();
-    drawFrame(progress);
+    resize();
+    window.addEventListener('resize', resize);
 
     return () => {
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', resize);
     };
-  }, [frameCount, images, priorityFrames, progress]);
+  }, []);
 
   useEffect(() => {
     const context = contextRef.current;
@@ -99,31 +99,29 @@ export function ScrollSequenceCanvas({
     if (!context || !canvas) return;
 
     const frame = Math.round(clamp(progress, 0, 1) * (frameCount - 1));
+    if (lastFrameRef.current === frame) return;
+
     const image = images[frame];
-    if (!image || !image.complete) return;
+    if (!image) return;
 
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    context.clearRect(0, 0, width, height);
+    const draw = () => {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      context.fillStyle = '#050505';
+      context.fillRect(0, 0, width, height);
 
-    const imageRatio = image.width / image.height;
-    const canvasRatio = width / height;
-    let drawWidth = width;
-    let drawHeight = height;
-    let drawX = 0;
-    let drawY = 0;
+      if (image.complete && image.naturalWidth > 0) {
+        drawImageCover(context, image, width, height);
+        lastFrameRef.current = frame;
+      }
+    };
 
-    if (imageRatio > canvasRatio) {
-      drawHeight = height;
-      drawWidth = drawHeight * imageRatio;
-      drawX = (width - drawWidth) / 2;
-    } else {
-      drawWidth = width;
-      drawHeight = drawWidth / imageRatio;
-      drawY = (height - drawHeight) / 2;
+    if (!image.complete) {
+      image.addEventListener('load', draw, { once: true });
+      return;
     }
 
-    context.drawImage(image, drawX, drawY, drawWidth, drawHeight);
+    draw();
   }, [frameCount, images, progress]);
 
   return <canvas ref={canvasRef} className={className} aria-hidden="true" />;
